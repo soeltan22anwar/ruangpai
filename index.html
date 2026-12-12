@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RuangPAI Digital</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px Poppins,Inter,system-ui,sans-serif;background:linear-gradient(135deg,#dcebff,#f3f8ff);min-height:100vh;padding:16px;color:#24324a}
+#app{display:flex;max-width:1200px;margin:auto;background:#fff;border-radius:24px;min-height:calc(100vh - 32px);overflow:hidden}
+nav{width:20%;background:linear-gradient(#4C8DF6,#2F6FE0);padding:20px;display:flex;flex-direction:column;gap:8px;color:#fff}
+nav button{background:none;color:#fff;text-align:left}nav button.on{background:#fff;color:#2F6FE0}
+main{flex:1;padding:24px;overflow:auto}
+button,input,select{font:inherit;border:1px solid #dbe3f0;border-radius:20px;padding:9px 14px}
+button{cursor:pointer;border:0;background:#2F6FE0;color:#fff}
+.k{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.k div{border-radius:16px;padding:16px;color:#fff}.k b{display:block;font-size:28px}
+table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border-bottom:1px solid #eef}tr:nth-child(even){background:#f8faff}
+.bar{display:flex;gap:12px;height:160px;align-items:flex-end;margin-top:24px}.bar div{flex:1;text-align:center;font-size:11px}.bar i{display:block;background:#4C8DF6}.bar i+i{background:#FBA86A}
+form{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+@media(max-width:700px){body{padding:0 0 64px}nav{position:fixed;bottom:0;left:0;width:100%;flex-direction:row;padding:8px;z-index:2}nav h3{display:none}main{padding:14px}.k{grid-template-columns:1fr 1fr}}
+.bar i{background:#45AAF8}.bar i+i{background:#FDBF7A}textarea{width:100%;font:inherit;border:1px solid #dbe3f0;border-radius:12px;padding:10px}
+body{background:linear-gradient(135deg,#9DD3FF,#52AEFC);color:#2F3542}#app{background:#F6F8FC;border-radius:16px}
+nav{background:linear-gradient(#1D6FE0,#1558C4);border-radius:0 16px 16px 0}
+@media(min-width:701px){nav{padding-right:0}nav button{border-radius:20px 0 0 20px}}
+.panel{margin:16px 0;padding:16px;background:#fff;border-radius:16px;box-shadow:0 16px 36px #2d5faf24;text-align:center}.donat{width:110px;height:110px;margin:8px auto;border-radius:50%;border:18px solid #EEF0F5;line-height:74px;font-size:24px}
+</style>
+<div id="app"></div>
+<script src="config.js"></script>
+<script>
+const URL_API=window.APP_CONFIG.GAS_URL;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tgl=(n=0)=>new Date(Date.now()-n*864e5).toLocaleDateString('en-CA');
+let token=sessionStorage.t,D=JSON.parse(sessionStorage.d||'null'),hal='Beranda',rombel='',pen='',pesan='';
+async function api(action,data){
+  const r=await(await fetch(URL_API,{method:'POST',body:JSON.stringify({action,data,token})})).json();
+  if(r.auth)keluar();
+  if(!r.ok)throw Error(r.error);
+  if(r.rekap)return r.rekap;
+  if(r.token)sessionStorage.t=token=r.token;
+  D=r.data;sessionStorage.d=JSON.stringify(D);
+}
+function keluar(){sessionStorage.clear();token=D=null;render()}
+const status=t=>D.absensi.filter(a=>a.tanggal===t).flatMap(a=>Object.values(JSON.parse(a.data)));
+function rata(){const v=(D.nilai||[]).flatMap(n=>Object.values(JSON.parse(n.data)));return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):'-'}
+function aktivitas(){
+  const abs=D.absensi.flatMap(a=>Object.entries(JSON.parse(a.data)).map(([id,s])=>[D.siswa.find(x=>x.id===id)?.nama,'Absensi',a.tanggal,a.rombel,{H:'Hadir',S:'Sakit',I:'Izin',A:'Alpa'}[s]]));
+  const jur=(D.jurnal||[]).map(j=>['-','Jurnal',j.tanggal,j.materi,'Terisi']);
+  return abs.concat(jur).sort((a,b)=>b[2].localeCompare(a[2])).slice(0,8);
+}
+function unduh(nama,baris){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+baris.map(r=>r.map(c=>'"'+String(c??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"').join(';')).join('\n')]));a.download=nama;a.click()}
+function render(){
+  if(!token||!D){$('#app').innerHTML=`<main><h2>RuangPAI Digital</h2><form id="login"><input name="user" placeholder="Pengguna" required><input name="sandi" type="password" placeholder="Sandi" required><button>Masuk</button></form><p>${esc(pesan)}</p></main>`;return}
+  rombel=rombel||D.rombel[0]?.id;
+  const aktif=D.siswa.filter(s=>s.status!=='nonaktif'),siswa=aktif.filter(s=>s.rombel===rombel);
+  const pilih=`<select id="rombel">${D.rombel.map(r=>`<option value="${esc(r.id)}" ${r.id===rombel?'selected':''}>${esc(r.nama)}</option>`).join('')}</select>`;
+  let isi;
+  if(hal==='Beranda'){
+    const h=status(tgl()),hadir=h.filter(x=>x==='H').length;
+    isi=`<div class="k">${[['Siswa',aktif.length,'linear-gradient(135deg,#7ED97F,#55C65A)'],['Kehadiran',h.length?Math.round(hadir/h.length*100)+'%':'-','linear-gradient(135deg,#9EA2FB,#7B83F7)'],['Rata-rata nilai',rata(),'linear-gradient(135deg,#FF8FE5,#FB68D6)'],['Jurnal hari ini',(D.jurnal||[]).filter(j=>j.tanggal===tgl()).length,'linear-gradient(135deg,#FFC58A,#FDA35E)']].map(k=>`<div style="background:${k[2]}">${k[0]}<b>${k[1]}</b></div>`).join('')}</div>
+    <h3>Kehadiran 7 hari (biru hadir, oranye tidak)</h3><div class="bar">${[6,5,4,3,2,1,0].map(n=>{const s=status(tgl(n)),a=s.filter(x=>x==='H').length,m=130/Math.max(D.siswa.length,1);return`<div><i style="height:${(s.length-a)*m}px;order:2"></i><i style="height:${a*m}px"></i>${a}/${s.length}<br>${tgl(n).slice(5)}</div>`}).join('')}</div>
+    <div class="panel"><b>Ketuntasan Hafalan</b><div class="donat">0</div>Belum ada data (modul hafalan di Fase 4)</div>
+    <h3>Aktivitas Terbaru</h3><table><tr><th>No<th>Nama Siswa<th>Jenis<th>Waktu<th>Keterangan<th>Status${aktivitas().map((x,i)=>`<tr><td>${i+1}${x.map(c=>`<td>${esc(c)}`).join('')}`).join('')}</table>`;
+  }else if(hal==='Siswa'){
+    isi=`${pilih}<form id="siswa"><input name="nama" placeholder="Nama" required><input name="nis" placeholder="NIS"><input name="hpOrtu" placeholder="WA orang tua"><button>Tambah</button></form><table>${siswa.map((s,i)=>`<tr><td>${i+1}<td>${esc(s.nama)}<td>${esc(s.nis)}<td><button data-u="${esc(s.id)}">Ubah</button> <button data-x="${esc(s.id)}">Nonaktifkan</button>`).join('')}</table><p>Impor CSV (nama, NIS, WA; maks. 100): <input type="file" id="csv" accept=".csv"></p><button data-r="1">+ Rombel</button>`;
+  }else if(hal==='Jurnal'){
+    const j=(D.jurnal||[]).find(j=>j.tanggal===tgl()&&j.rombel===rombel)||{};
+    isi=`${pilih}<form id="jurnal">${[['materi','Materi'],['metode','Metode'],['catatan','Catatan kelas'],['tindak','Tindak lanjut']].map(f=>`<textarea name="${f[0]}" placeholder="${f[1]}" maxlength="500">${esc(j[f[0]])}</textarea>`).join('')}<button>Simpan jurnal</button></form>`;
+  }else if(hal==='Buku Nilai'){
+    const list=(D.nilai||[]).filter(n=>n.rombel===rombel),n=list.find(n=>n.penilaian===pen),v=n?JSON.parse(n.data):{},k=n?+n.kktp:70;
+    isi=`${pilih}<form id="nilai"><input id="pen" name="penilaian" list="daftar" value="${esc(pen)}" placeholder="Nama penilaian" required><datalist id="daftar">${list.map(n=>`<option value="${esc(n.penilaian)}">`).join('')}</datalist><label>KKTP <input name="kktp" type="number" min="0" max="100" value="${k}" required></label><table>${siswa.map(s=>`<tr><td>${esc(s.nama)}<td><input type="number" min="0" max="100" data-id="${esc(s.id)}" value="${v[s.id]??''}"><td>${v[s.id]==null?'-':v[s.id]>=k?'Tuntas':'Belum tuntas'}`).join('')}</table><label><input type="checkbox" name="umum" ${n?.umum?'checked':''}> Umumkan</label><button>Simpan nilai</button><button type="button" data-e="1">Ekspor CSV</button></form>`;
+  }else{
+    const a=D.absensi.find(a=>a.tanggal===tgl()&&a.rombel===rombel),v=a?JSON.parse(a.data):{};
+    isi=`${pilih}<form id="absen"><table>${siswa.map(s=>`<tr><td>${esc(s.nama)}<td><select name="${esc(s.id)}">${[['H','Hadir'],['S','Sakit'],['I','Izin'],['A','Alpa']].map(o=>`<option value="${o[0]}" ${v[s.id]===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>`).join('')}</table><button ${siswa.length?'':'disabled'}>Simpan absensi</button></form><p>Rekap bulanan: <input type="month" id="bulan"></p>`;
+  }
+  $('#app').innerHTML=`<nav><h3>ruangpai digital</h3>${['Beranda','Siswa','Absensi','Jurnal','Buku Nilai'].map(m=>`<button data-h="${m}" class="${m===hal?'on':''}">${m}</button>`).join('')}<button data-h="Keluar">Keluar</button></nav><main><h2>${hal}</h2><p>${esc(pesan)}</p>${isi}</main>`;
+}
+document.onclick=async e=>{
+  const t=e.target.dataset||{},kirim=(a,d)=>api(a,d).then(render).catch(x=>alert(x.message));
+  if(t.u){const nama=prompt('Nama baru');if(nama)kirim('ubahSiswa',{id:t.u,nama})}
+  if(t.x&&confirm('Nonaktifkan siswa ini?'))kirim('ubahSiswa',{id:t.x,nonaktif:true});
+  if(t.r){const nama=prompt('Nama rombel');if(nama)kirim('rombel',{nama})}
+  if(t.e)unduh('nilai.csv',[['Nama','Nilai'],...[...document.querySelectorAll('[data-id]')].map(i=>[i.closest('tr').cells[0].textContent,i.value])]);
+const h=e.target.dataset?.h;if(!h)return;if(h==='Keluar')return keluar();hal=h;pesan='';render()};
+document.onchange=async e=>{
+  try{
+  if(e.target.id==='csv'){
+    const daftar=(await e.target.files[0].text()).replace(/^\ufeff/,'').split(/\r?\n/).map(l=>l.split(/[;,]/)).filter(c=>c[0]&&c[0].toLowerCase()!=='nama').map(c=>({nama:c[0],nis:c[1],hpOrtu:c[2]}));
+    await api('impor',{rombel,daftar});pesan=Math.min(daftar.length,100)+' siswa diimpor.';render();
+  }
+  if(e.target.id==='bulan'&&e.target.value){
+    const r=await api('rekap',{bulan:e.target.value});
+    unduh('rekap-'+e.target.value+'.csv',[['Nama','Hadir','Sakit','Izin','Alpa'],...D.siswa.filter(s=>s.rombel===rombel).map(s=>[s.nama,...['H','S','I','A'].map(k=>r.filter(a=>a.rombel===rombel&&JSON.parse(a.data)[s.id]===k).length)])]);
+  }
+  }catch(x){alert(x.message)}
+if(e.target.id==='rombel'){rombel=e.target.value;pen='';render()}
+  if(e.target.id==='pen'&&(D.nilai||[]).some(n=>n.rombel===rombel&&n.penilaian===e.target.value)){pen=e.target.value;render()}};
+document.onsubmit=async e=>{
+  e.preventDefault();
+  const f=e.target,d=Object.fromEntries(new FormData(f)),b=f.querySelector('button');
+  b.disabled=true;b.textContent='Menyimpan…';
+  try{
+    if(f.id==='login')await api('login',d);
+    else if(f.id==='siswa')await api('tambahSiswa',{...d,rombel});
+    else if(f.id==='jurnal')await api('jurnal',{...d,rombel});
+    else if(f.id==='nilai'){await api('nilai',{...d,rombel,skor:Object.fromEntries([...f.querySelectorAll('[data-id]')].map(i=>[i.dataset.id,i.value]))});pen=d.penilaian.trim()}
+    else await api('absen',{rombel,tanggal:tgl(),status:d});
+    pesan=f.id==='login'?'':'Tersimpan.';render();
+  }catch(x){
+    // isian tidak dihapus saat gagal
+    b.disabled=false;b.textContent='Coba lagi';alert(x.message);
+  }
+};
+render();
+if(token)api('boot').then(()=>{if(!document.activeElement?.closest('form'))render()}).catch(()=>{});
+</script>
+</html>
